@@ -1,153 +1,103 @@
-# Vjudge Contest Solution Transfer
+<div align="center">
 
-This script automates the process of transferring solutions between Vjudge contests. It can copy solutions from one contest and submit them to another contest.
+# VJudge Transfer
 
-## Prerequisites
+**Back up your accepted VJudge solutions as local source files, and carry them over to a re-run of the same contest.**
 
-1. Python 3.x
-2. Required Python packages (listed in requirements.txt):
-   - selenium >= 4.0.0
-   - webdriver-manager >= 3.8.0
-3. Chrome for Testing and ChromeDriver (see Setup section)
+[![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white)](https://www.python.org)
+[![Selenium](https://img.shields.io/badge/Selenium-4-43B02A?logo=selenium&logoColor=white)](https://www.selenium.dev)
+
+</div>
+
+---
+
+## Why
+
+[VJudge](https://vjudge.net) hosts the practice contests used by many university programming clubs and bootcamps. It has no export button: once a contest ends, your solutions sit behind dozens of "view solution" dialogs. When the same problem set is published again as a new contest (a new bootcamp batch, or a mirror for upsolving), you have to paste every solution again by hand.
+
+This script automates both chores in a real browser session:
+
+1. **Archive.** For each problem in a contest, it opens your accepted submission, reads the code and writes it to `A_Problem_Title.cpp`, `B_Next_Problem.cpp`, and so on.
+2. **Transfer (optional).** It submits the saved solutions to the matching problems of a second contest, selecting the language for you.
+
+## Demo
+
+https://github.com/user-attachments/assets/cc18825b-d7d0-4199-9223-fd2e2ff10de3
+
+## Features
+
+- **Resumable.** Contest metadata and every fetched solution are cached in `newdata.json` and `soldata.json` after each problem, so a crash or captcha never costs you finished work.
+- **Problem ranges.** `start_from` and `stop_at` limit a run to, say, problems `C` to `H`.
+- **Idempotent saves.** A solution that is already in its `.cpp` file is skipped rather than appended twice.
+- **Reuses your login.** It runs on a dedicated Chrome for Testing profile, so you log in once by hand and the script never needs your password.
+- **Tunable pacing.** A single delay setting (`S`) controls page-load waits. Raise it on slow connections or if VJudge shows a captcha.
+
+## How it works
+
+```text
+setup_driver()      Start Chrome for Testing with your saved VJudge session
+load_data()         Read both contests' problem tables (or reuse the JSON cache)
+copy_code()         Open each accepted submission, read the code, cache it in soldata.json
+save_as_cpp_file()  Write one .cpp file per problem: {letter}_{title}.cpp
+submit_code()       (optional) Submit each solution to the same letter in the new contest
+```
+
+Built with Selenium WebDriver, using explicit waits (`WebDriverWait`) for the solution dialog and the submit form.
 
 ## Setup
 
-### 1. Browser Setup
+**1. Install the dependencies**
 
-1. Download Chrome for Testing:
-   - Visit [Chrome for Testing Downloads](https://googlechromelabs.github.io/chrome-for-testing/)
-   - Download the latest stable version for your OS
-   - Extract the downloaded archive
-   - Create a `chrome-win64` folder in the project directory
-   - Move the extracted contents into `chrome-win64`
-
-2. Download ChromeDriver:
-   - From the same Chrome for Testing Downloads page
-   - Download the ChromeDriver version matching your Chrome for Testing version
-   - Extract the downloaded archive
-   - Create a `chromedriver-win64` folder in the project directory
-   - Move the extracted contents into `chromedriver-win64`
-
-Your project structure should look like:
+```bash
+git clone https://github.com/rayedriasat/vjudge-transfer.git
+cd vjudge-transfer
+pip install -r requirements.txt
 ```
+
+**2. Download Chrome for Testing and the matching ChromeDriver**
+
+Get both from the [Chrome for Testing downloads](https://googlechromelabs.github.io/chrome-for-testing/) page (same version) and extract them into the project folder:
+
+```text
 vjudge-transfer/
-├── chrome-win64/
-│   ├── chrome.exe
-│   └── ...
-├── chromedriver-win64/
-│   ├── chromedriver.exe
-│   └── ...
+├── chrome-win64/          chrome.exe, ...
+├── chromedriver-win64/    chromedriver.exe, ...
 ├── main.py
 └── requirements.txt
 ```
 
-### 2. Python Setup
+**3. Log in once**
 
-1. Clone this repository:
-   ```bash
-   git clone https://github.com/yourusername/vjudge-transfer.git
-   cd vjudge-transfer
-   ```
+Run `chrome-win64/chrome.exe`, sign in to VJudge and close the browser. The session is saved in the Chrome for Testing profile (`%LOCALAPPDATA%\Google\Chrome for Testing\User Data`) and reused by the script.
 
-2. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Configure settings in `main.py`:
-   ```python
-   username = "yourusername"  # Your Vjudge username
-   codeFolderPath = "path/to/save/code/"  # Path to save code files
-   old_contest_url = "https://vjudge.net/contest/OLDID"  # Source contest URL
-   new_contest_url = "https://vjudge.net/contest/NEWID"  # Target contest URL
-   start_from = "A"  # Start copying from this problem (optional)
-   stop_at = "J"    # Stop at this problem (optional)
-   S = 8  # Sleep duration for page loads (increase if internet is slow)
-   ```
-
-4. Login to Vjudge:
-   ```bash
-   chrome-win64/chrome.exe
-   ```
-   This opens Chrome for Testing browser. Log in to Vjudge here. The login data will be stored in `C:\Users\<your_pc_username>\AppData\Local\Google\Chrome for Testing\User Data` and will be used by the automation script.
-
-## Available Functions
-
-The script provides several functions that run in sequence:
-
-1. `setup_driver()`: Initializes Chrome WebDriver with the proper configuration
-2. `load_data()`: Loads or fetches contest data and caches it in JSON files
-3. `copy_code()`: Copies solutions from the source contest and saves them in soldata.json
-4. `save_as_cpp_file()`: Saves solutions as local .cpp files
-5. `submit_code()`: (Optional) Submits solutions to the target contest
-
-To use different functions, modify the main execution block in `main.py`:
+**4. Configure** the top of `main.py`:
 
 ```python
-if __name__ == "__main__":
-    try:
-        if not setup_driver():
-            print("Failed to initialize Chrome driver. Exiting...")
-            exit(1)
-        
-        time.sleep(2)
-        
-        load_data()     # Always required first
-        copy_code()     # Copy solutions from source contest
-        save_as_cpp_file()  # Save solutions locally
-        # submit_code() # Uncomment to submit solutions to target contest
-    except Exception as e:
-        print(f"An error occurred: {str(e)}")
-    finally:
-        try:
-            driver.quit()
-        except Exception as e:
-            print(f"Error closing driver: {str(e)}")
+username        = "your_vjudge_handle"
+codeFolderPath  = "C:\\path\\to\\solutions\\"
+old_contest_url = "https://vjudge.net/contest/OLD_ID"   # contest to archive
+new_contest_url = "https://vjudge.net/contest/NEW_ID"   # re-run to submit to (optional)
+start_from      = "A"
+stop_at         = "J"
+S               = 8      # seconds to wait for page loads
 ```
 
-## Demo and Screenshots
+![Configuration in main.py](userConfig.png)
 
-### User Configuration
-![User Configuration Screenshot](userConfig.png)
-*Screenshot showing the configuration settings in main.py*
+**5. Run**
 
-### Demo Video
+```bash
+python main.py
+```
 
+By default the script archives only. To also submit, uncomment `submit_code()` in the `__main__` block.
 
-https://github.com/user-attachments/assets/cc18825b-d7d0-4199-9223-fd2e2ff10de3
+## Fair use
 
-
-*Video demonstration showing the complete process of copying and submitting solutions*
-
-## How It Works
-
-1. **Setup**: The script uses Selenium WebDriver with Chrome to automate web interactions
-2. **Data Storage**: 
-   - Solutions are cached in `soldata.json`
-   - New contest data is cached in `newdata.json`
-3. **File Naming**: Solutions are saved as `{problem_id}_{sanitized_title}.cpp`
-
-## Error Handling
-
-- The script includes error handling for timeouts and missing solutions
-- Progress is saved in JSON files to allow resuming interrupted transfers
-- Failed operations are logged to console
+Use this for your **own** submissions: backing up your work, or re-submitting it to a re-run of a contest you already solved. Submitting someone else's code breaks VJudge's rules and the rules of most contests. Keep the delay reasonable so the script does not overload the site.
 
 ## Limitations
 
-1. Only supports C++ submissions by default (language preferences can be modified)
-2. Requires matching problem titles between contests
-
-## Tips
-
-1. Increase the `S` variable if you're experiencing timeouts or CAPTCHA issues
-2. Use `start_from` and `stop_at` to process specific problems
-3. Solutions are saved locally before submission for backup
-4. For a smoother experience, log in manually using Chrome for Testing before running the automation
-
-## Development
-
-- This project uses `.gitignore` to exclude user-specific files and configurations
-- Cache files (`soldata.json`, `newdata.json`) are not tracked in git
-- Chrome for Testing and ChromeDriver are not included in the repository due to size limitations
-- Download and set up the browser components as described in the Setup section
+- Windows paths and the `chrome-win64` layout are assumed. Other platforms need the driver paths in `setup_driver()` changed.
+- The script reads VJudge's page structure, so a site redesign can break the selectors.
+- Saved files use the `.cpp` extension whatever the submission language.
